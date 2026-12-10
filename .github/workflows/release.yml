@@ -1,0 +1,75 @@
+name: Release
+
+# Publica un release al subir una etiqueta de versión, p. ej.:
+#   git tag v1.0.0 && git push origin v1.0.0
+# El actualizador integrado de MusicFine descarga el binario `musicfine-linux-x86_64`
+# y verifica su `.sha256` antes de instalarlo.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libmpv-dev libgtk-3-dev libwebkit2gtk-4.1-dev ffmpeg
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Comprobar que la etiqueta coincide con Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          ver="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          if [ "$tag" != "$ver" ]; then
+            echo "La etiqueta v$tag no coincide con la versión de Cargo.toml ($ver)"; exit 1
+          fi
+
+      - name: Tests
+        env:
+          MUSICFINE_AO: "null"
+        run: cargo test --release --locked
+
+      - name: Compilar
+        run: cargo build --release --locked
+
+      - name: Empaquetar
+        run: |
+          mkdir -p dist
+          cp target/release/musicfine dist/musicfine-linux-x86_64
+          strip dist/musicfine-linux-x86_64
+          ./dist/musicfine-linux-x86_64 --version
+          cd dist && sha256sum musicfine-linux-x86_64 > musicfine-linux-x86_64.sha256
+
+      - name: Notas del release (desde CHANGELOG.md)
+        run: |
+          ver="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          awk -v v="$ver" '
+            $0 ~ "^## \\[?"v"\\]?" {on=1; next}
+            on && /^## / {exit}
+            on {print}
+          ' CHANGELOG.md > dist/NOTES.md
+          [ -s dist/NOTES.md ] || echo "MusicFine $ver" > dist/NOTES.md
+
+      - name: Publicar en GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MusicFine ${{ github.ref_name }}
+          body_path: dist/NOTES.md
+          files: |
+            dist/musicfine-linux-x86_64
+            dist/musicfine-linux-x86_64.sha256

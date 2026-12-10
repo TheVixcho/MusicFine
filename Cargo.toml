@@ -1,0 +1,28 @@
+[package]
+name = "musicfine"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/TheVixcho/MusicFine"
+description = "MusicFine: una mega biblioteca de música (local + YouTube + Spotify) con reproductor, isla dinámica, EQ y efectos"
+
+[features]
+# Ventana de inicio de sesión de YouTube integrada (como YT Music Desktop). Necesita webkit2gtk-4.1.
+default = ["webview"]
+webview = ["dep:wry", "dep:tao"]
+
+[dependencies]
+wry = { version = "0.53", optional = true }
+tao = { version = "0.34", optional = true }
+eframe = "0.29"
+libmpv2 = "4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+lofty = "0.22"
+dirs = "5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
+
+[profile.dev.package."*"]
+opt-level = 2
